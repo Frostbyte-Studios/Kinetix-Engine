@@ -10,7 +10,10 @@ option(KINETIX_USE_VULKAN "Use Vulkan for GPU compute" ON)
 
 # --- Find Packages ---
 find_package(Vulkan REQUIRED)
-find_package(Qt6 REQUIRED COMPONENTS Widgets OpenGL)
+find_package(Qt6 REQUIRED COMPONENTS Widgets OpenGL OpenGLWidgets)
+find_package(nlohmann_json REQUIRED)
+find_package(sol2 REQUIRED)
+find_package(Lua REQUIRED)
 
 # --- Third-party libraries (via submodules/vcpkg) ---
 add_subdirectory(external/glm)
@@ -45,8 +48,6 @@ add_subdirectory(src/apex)
 add_subdirectory(src/fem)
 add_subdirectory(src/ui)
 
-
-
 # --- Main Application ---
 add_executable(kinetix src/main.cpp)
 target_link_libraries(kinetix PRIVATE 
@@ -55,6 +56,7 @@ target_link_libraries(kinetix PRIVATE
     kinetix_graph
     kinetix_ui
     Qt6::Widgets
+    Qt6::OpenGLWidgets
     Vulkan::Vulkan
 )
 

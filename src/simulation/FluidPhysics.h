@@ -6,6 +6,10 @@
 
 namespace kinetix {
 
+struct RigidBodyPiece;
+class LevelSet;
+class MACGrid;
+
 /**
  * @brief Advanced fluid physics calculations.
  *

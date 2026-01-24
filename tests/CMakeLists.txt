@@ -1,16 +1,12 @@
 # Kinetix Engine Tests
-
 enable_testing()
 
-add_executable(kinetix_tests
-    test_geometry.cpp
-    test_graph.cpp
-)
+# Geometry Tests
+add_executable(test_geometry test_geometry.cpp)
+target_link_libraries(test_geometry PRIVATE kinetix_kernel spdlog::spdlog)
+add_test(NAME GeometryTests COMMAND test_geometry)
 
-target_link_libraries(kinetix_tests PRIVATE
-    kinetix_kernel
-    kinetix_graph
-    spdlog::spdlog
-)
-
-add_test(NAME GeometryTests COMMAND kinetix_tests)
+# Graph Tests
+add_executable(test_graph test_graph.cpp)
+target_link_libraries(test_graph PRIVATE kinetix_graph spdlog::spdlog)
+add_test(NAME GraphTests COMMAND test_graph)

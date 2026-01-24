@@ -1,9 +1,12 @@
 #include "MainWindow.h"
 #include "../graph/Graph.h"
+#include "../io/FileIO.h"
 #include "ViewportWidget.h"
 #include <QDockWidget>
+#include <QFileDialog>
 #include <QLabel>
 #include <QMenuBar>
+#include <QMessageBox>
 #include <QSplitter>
 #include <QStatusBar>
 
@@ -77,13 +80,36 @@ void MainWindow::onNewProject() {
 }
 
 void MainWindow::onOpenProject() {
-  // TODO: Implement file dialog and loading
-  statusBar()->showMessage("Open project not implemented yet");
+  QString fileName = QFileDialog::getOpenFileName(
+      this, "Open Project", "", "Kinetix Project (*.knxp);;All Files (*)");
+
+  if (fileName.isEmpty())
+    return;
+
+  if (ProjectFile::load(fileName.toStdString(), *m_graph)) {
+    statusBar()->showMessage(QString("Project loaded: %1").arg(fileName));
+  } else {
+    QMessageBox::critical(this, "Error", "Failed to load project file.");
+  }
 }
 
 void MainWindow::onSaveProject() {
-  // TODO: Implement file dialog and saving
-  statusBar()->showMessage("Save project not implemented yet");
+  QString fileName = QFileDialog::getSaveFileName(
+      this, "Save Project", "", "Kinetix Project (*.knxp);;All Files (*)");
+
+  if (fileName.isEmpty())
+    return;
+
+  // Add extension if missing
+  if (!fileName.endsWith(".knxp")) {
+    fileName += ".knxp";
+  }
+
+  if (ProjectFile::save(fileName.toStdString(), *m_graph)) {
+    statusBar()->showMessage(QString("Project saved: %1").arg(fileName));
+  } else {
+    QMessageBox::critical(this, "Error", "Failed to save project file.");
+  }
 }
 
 } // namespace kinetix

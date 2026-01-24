@@ -23,6 +23,7 @@ public:
   std::vector<glm::vec3> P;  // Point positions
   std::vector<glm::vec3> N;  // Normals
   std::vector<glm::vec2> uv; // Texture coordinates
+  std::vector<glm::vec3> Cd; // Point colors
 
   // --- Topology ---
   std::vector<uint32_t> indices; // Face indices (triangles)

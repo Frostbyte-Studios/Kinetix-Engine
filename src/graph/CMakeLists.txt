@@ -10,4 +10,10 @@ add_library(kinetix_graph STATIC
 )
 
 target_include_directories(kinetix_graph PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(kinetix_graph PUBLIC kinetix_kernel spdlog::spdlog)
+target_link_libraries(kinetix_graph PUBLIC 
+    kinetix_kernel 
+    spdlog::spdlog
+    sol2::sol2
+    ${LUA_LIBRARIES}
+)
+target_include_directories(kinetix_graph PRIVATE ${LUA_INCLUDE_DIR})

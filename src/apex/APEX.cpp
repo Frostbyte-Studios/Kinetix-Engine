@@ -155,7 +155,7 @@ void APEXConstraintNode::evaluate() {
     break;
   }
   case Type::Parent:
-    result = glm::mix(driven, driver, weight);
+    result = driven * (1.0f - weight) + driver * weight;
     break;
   case Type::Aim: {
     glm::vec3 drivenPos = glm::vec3(driven[3]);

@@ -509,7 +509,7 @@ bool GLTFFile::save(const std::string &path, const Scene &scene) {
 // --- FBXFile ---
 
 bool FBXFile::load(const std::string &path, std::vector<Geometry> &geometries,
-                   const ImportOptions &options) {
+                   const FBXImportOptions &options) {
   std::ifstream file(path, std::ios::binary);
   if (!file.is_open()) {
     spdlog::error("FBX: failed to open {}", path);
@@ -762,7 +762,7 @@ bool ImageFile::saveEXR(const std::string &path,
 
 // --- ProjectFile ---
 
-bool ProjectFile::save(const std::string &path, const class NodeGraph &graph) {
+bool ProjectFile::save(const std::string &path, const class Graph &graph) {
   std::ofstream file(path, std::ios::binary);
   if (!file.is_open()) {
     spdlog::error("Project: failed to create {}", path);
@@ -776,7 +776,7 @@ bool ProjectFile::save(const std::string &path, const class NodeGraph &graph) {
   return true;
 }
 
-bool ProjectFile::load(const std::string &path, class NodeGraph &graph) {
+bool ProjectFile::load(const std::string &path, class Graph &graph) {
   std::ifstream file(path, std::ios::binary);
   if (!file.is_open()) {
     spdlog::error("Project: failed to open {}", path);

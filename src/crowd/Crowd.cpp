@@ -1,6 +1,7 @@
 #include "Crowd.h"
 #include <algorithm>
 #include <cmath>
+#include <glm/gtc/quaternion.hpp>
 #include <spdlog/spdlog.h>
 
 namespace kinetix {

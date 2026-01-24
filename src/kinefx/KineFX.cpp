@@ -1,6 +1,8 @@
+#define GLM_ENABLE_EXPERIMENTAL
 #include "KineFX.h"
 #include <algorithm>
 #include <cmath>
+#include <glm/gtx/quaternion.hpp>
 #include <spdlog/spdlog.h>
 
 namespace kinetix {

@@ -22,10 +22,10 @@ public:
   };
 
   /// Save project to file
-  static bool save(const std::string &path, const class NodeGraph &graph);
+  static bool save(const std::string &path, const class Graph &graph);
 
   /// Load project from file
-  static bool load(const std::string &path, class NodeGraph &graph);
+  static bool load(const std::string &path, class Graph &graph);
 };
 
 /**
@@ -40,21 +40,21 @@ public:
   static bool save(const std::string &path, const Geometry &geometry);
 };
 
+struct FBXImportOptions {
+  bool importMeshes = true;
+  bool importMaterials = true;
+  bool importAnimations = true;
+  float scale = 1.0f;
+};
+
 /**
  * @brief FBX file format reader (simplified).
  */
 class FBXFile {
 public:
-  struct ImportOptions {
-    bool importMeshes = true;
-    bool importMaterials = true;
-    bool importAnimations = true;
-    float scale = 1.0f;
-  };
-
   /// Load FBX file
   static bool load(const std::string &path, std::vector<Geometry> &geometries,
-                   const ImportOptions &options = {});
+                   const FBXImportOptions &options = FBXImportOptions());
 };
 
 /**

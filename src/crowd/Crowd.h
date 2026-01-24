@@ -3,6 +3,7 @@
 #include "../kernel/Geometry.h"
 #include <functional>
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <memory>
 #include <random>
 #include <string>
