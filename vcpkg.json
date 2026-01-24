@@ -7,6 +7,8 @@
         "spdlog",
         "nlohmann-json",
         "grpc",
+        "sol2",
+        "lua",
         {
             "name": "usd",
             "features": [
@@ -15,5 +17,11 @@
             ]
         }
     ],
-    "builtin-baseline": "4e39a8622e56a113c89228e4e13944dce8654da7"
+    "builtin-baseline": "4e39a8622e56a113c89228e4e13944dce8654da7",
+    "overrides": [
+        {
+            "name": "lua",
+            "version": "5.4.7"
+        }
+    ]
 }

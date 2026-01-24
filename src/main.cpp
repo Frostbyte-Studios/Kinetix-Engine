@@ -9,6 +9,6 @@ int main(int argc, char *argv[]) {
     projectPath = argv[1];
   }
 
-  kinetix::Application app(projectPath);
+  kinetix::Application app(argc, argv, projectPath);
   return app.run();
 }

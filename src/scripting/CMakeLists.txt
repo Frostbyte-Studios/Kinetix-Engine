@@ -9,7 +9,9 @@ add_library(kinetix_scripting STATIC
 target_include_directories(kinetix_scripting PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(kinetix_scripting PUBLIC 
     spdlog::spdlog
-    # Sol2 and Lua will be provided by vcpkg
+    sol2::sol2
+    ${LUA_LIBRARIES}
 )
+target_include_directories(kinetix_scripting PRIVATE ${LUA_INCLUDE_DIR})
 
 # Note: Sol2 is header-only but requires Lua. Add via vcpkg when building.

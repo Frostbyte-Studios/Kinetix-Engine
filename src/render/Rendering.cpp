@@ -2,6 +2,7 @@
 #include "../kernel/Geometry.h"
 #include <algorithm>
 #include <cmath>
+#include <glm/gtc/matrix_transform.hpp>
 #include <spdlog/spdlog.h>
 
 namespace kinetix {

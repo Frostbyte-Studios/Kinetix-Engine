@@ -1,6 +1,8 @@
 #include "ClothDemo.h"
 #include <cmath>
+#include <set>
 #include <spdlog/spdlog.h>
+#include <utility>
 
 namespace kinetix {
 
@@ -165,8 +167,8 @@ void ClothDemoNode::initialize() {
   createClothMesh();
 
   // Setup input for solver
-  m_solver.m_inputs.clear();
-  m_solver.m_output = m_output;
+  m_solver.getInputs().clear();
+  m_solver.getOutput() = m_output;
 
   // Initialize solver with our mesh
   m_solver.positions = m_output.P;

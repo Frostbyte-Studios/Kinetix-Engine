@@ -33,6 +33,16 @@ public:
   /// Adds an input connection.
   void addInput(std::shared_ptr<Node> input);
 
+  /// Returns the output geometry.
+  Geometry &getOutput() { return m_output; }
+  const Geometry &getOutput() const { return m_output; }
+
+  /// Returns the input nodes.
+  std::vector<std::shared_ptr<Node>> &getInputs() { return m_inputs; }
+  const std::vector<std::shared_ptr<Node>> &getInputs() const {
+    return m_inputs;
+  }
+
 protected:
   /// Override this to implement the node's cooking logic.
   virtual void doCook() = 0;

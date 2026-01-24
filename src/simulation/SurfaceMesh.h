@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../graph/Node.h"
 #include "../kernel/Geometry.h"
 #include <functional>
 #include <glm/glm.hpp>
