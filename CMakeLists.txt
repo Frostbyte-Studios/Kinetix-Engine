@@ -1,0 +1,65 @@
+cmake_minimum_required(VERSION 3.25)
+project(Kinetix VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# --- Options ---
+option(KINETIX_BUILD_TESTS "Build unit tests" ON)
+option(KINETIX_USE_VULKAN "Use Vulkan for GPU compute" ON)
+
+# --- Find Packages ---
+find_package(Vulkan REQUIRED)
+find_package(Qt6 REQUIRED COMPONENTS Widgets OpenGL)
+
+# --- Third-party libraries (via submodules/vcpkg) ---
+add_subdirectory(external/glm)
+add_subdirectory(external/spdlog)
+add_subdirectory(external/nodeeditor)
+
+# --- Core Engine Library ---
+add_subdirectory(src/core)
+add_subdirectory(src/kernel)
+add_subdirectory(src/sops)
+add_subdirectory(src/vop)
+add_subdirectory(src/graph)
+add_subdirectory(src/scripting)
+add_subdirectory(src/simulation)
+add_subdirectory(src/volume)
+add_subdirectory(src/gpu)
+add_subdirectory(src/demos)
+add_subdirectory(src/render)
+add_subdirectory(src/io)
+add_subdirectory(src/solver)
+add_subdirectory(src/microsolver)
+add_subdirectory(src/crowd)
+add_subdirectory(src/hair)
+add_subdirectory(src/kinefx)
+add_subdirectory(src/terrain)
+add_subdirectory(src/ocean)
+add_subdirectory(src/tops)
+add_subdirectory(src/chops)
+add_subdirectory(src/cops)
+add_subdirectory(src/karma)
+add_subdirectory(src/apex)
+add_subdirectory(src/fem)
+add_subdirectory(src/ui)
+
+
+
+# --- Main Application ---
+add_executable(kinetix src/main.cpp)
+target_link_libraries(kinetix PRIVATE 
+    kinetix_core
+    kinetix_kernel
+    kinetix_graph
+    kinetix_ui
+    Qt6::Widgets
+    Vulkan::Vulkan
+)
+
+# --- Tests ---
+if(KINETIX_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()

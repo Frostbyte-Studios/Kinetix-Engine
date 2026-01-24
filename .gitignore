@@ -1,0 +1,35 @@
+# Build artifacts
+build/
+out/
+cmake-build-*/
+
+# IDE / Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Compiled
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dylib
+*.dll
+*.exe
+
+# vcpkg
+vcpkg_installed/
+
+# Qt
+moc_*.cpp
+ui_*.h
+qrc_*.cpp
+NOTE.md
+docs/flip_vellum_research.md

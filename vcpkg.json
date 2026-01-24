@@ -1,0 +1,19 @@
+{
+    "name": "kinetix",
+    "version-string": "0.1.0",
+    "dependencies": [
+        "bullet3",
+        "glm",
+        "spdlog",
+        "nlohmann-json",
+        "grpc",
+        {
+            "name": "usd",
+            "features": [
+                "imaging",
+                "vulkan"
+            ]
+        }
+    ],
+    "builtin-baseline": "4e39a8622e56a113c89228e4e13944dce8654da7"
+}
