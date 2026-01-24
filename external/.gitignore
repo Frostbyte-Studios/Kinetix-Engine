@@ -1,0 +1,24 @@
+# OS files
+.DS_Store
+
+# vcpkg specific build artifacts (if running in-tree)
+vcpkg/buildtrees/
+vcpkg/packages/
+vcpkg/downloads/
+vcpkg/installed/
+
+# General build artifacts in submodules
+build/
+bin/
+lib/
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dylib
+*.dll
+
+# IDEs
+.vscode/
+.idea/
