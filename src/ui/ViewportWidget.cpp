@@ -29,9 +29,22 @@ void ViewportWidget::initializeGL() {
   initializeOpenGLFunctions();
   glClearColor(0.15f, 0.15f, 0.15f, 1.0f);
   glEnable(GL_DEPTH_TEST);
-  glEnable(GL_LINE_SMOOTH);
-  glEnable(GL_POINT_SMOOTH);
-  glShadeModel(GL_SMOOTH);
+  glEnable(GL_BLEND);
+  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+  // Load grid shaders
+  m_gridShader = std::make_unique<QOpenGLShaderProgram>();
+  if (!m_gridShader->addShaderFromSourceFile(QOpenGLShader::Vertex,
+                                             "shaders/infinite_grid.vert")) {
+    qWarning() << "Failed to load vertex shader:" << m_gridShader->log();
+  }
+  if (!m_gridShader->addShaderFromSourceFile(QOpenGLShader::Fragment,
+                                             "shaders/infinite_grid.frag")) {
+    qWarning() << "Failed to load fragment shader:" << m_gridShader->log();
+  }
+  if (!m_gridShader->link()) {
+    qWarning() << "Failed to link shader program:" << m_gridShader->log();
+  }
 }
 
 void ViewportWidget::resizeGL(int w, int h) {
@@ -44,22 +57,11 @@ void ViewportWidget::paintGL() {
 
   updateViewMatrix();
 
-  // TODO: Implement actual geometry rendering
-  // For now, just draw a grid placeholder
-  glBegin(GL_LINES);
-  glColor3f(0.3f, 0.3f, 0.3f);
-
-  // Draw grid lines
-  for (int i = -50; i <= 50; i += 10) {
-    glVertex3f(float(i), 0.0f, -50.0f);
-    glVertex3f(float(i), 0.0f, 50.0f);
-    glVertex3f(-50.0f, 0.0f, float(i));
-    glVertex3f(50.0f, 0.0f, float(i));
-  }
-  glEnd();
-
-  // Render the actual geometry
+  // Render the actual geometry first
   if (m_geometry) {
+    glEnable(GL_DEPTH_TEST);
+    glDepthMask(GL_TRUE); // Ensure writing to depth
+
     glEnable(GL_LIGHTING);
     glEnable(GL_LIGHT0);
     glEnable(GL_COLOR_MATERIAL);
@@ -125,6 +127,10 @@ void ViewportWidget::paintGL() {
     }
   }
 
+  // Render Infinite Grid AFTER geometry so it can be occluded properly
+  // Since it has alpha, it must be rendered after opaque objects.
+  renderInfiniteGrid();
+
   // Draw coordinate axes
   glBegin(GL_LINES);
   // X axis (red)
@@ -140,6 +146,30 @@ void ViewportWidget::paintGL() {
   glVertex3f(0.0f, 0.0f, 0.0f);
   glVertex3f(0.0f, 0.0f, 2.0f);
   glEnd();
+}
+
+void ViewportWidget::renderInfiniteGrid() {
+  if (!m_gridShader || !m_gridShader->isLinked())
+    return;
+
+  m_gridShader->bind();
+  m_gridShader->setUniformValue("cameraPos", m_cameraPos);
+
+  // Note: For GLSL 120, we use fixed-function matrices
+  // gl_ModelViewProjectionMatrix They are automatically populated by the
+  // fixed-function stack.
+
+  // Draw a very large quad at the origin
+  float s = 2000.0f;
+  float yOffset = -0.01f; // Avoid z-fighting with terrain
+  glBegin(GL_QUADS);
+  glVertex3f(-s, yOffset, -s);
+  glVertex3f(s, yOffset, -s);
+  glVertex3f(s, yOffset, s);
+  glVertex3f(-s, yOffset, s);
+  glEnd();
+
+  m_gridShader->release();
 }
 
 void ViewportWidget::updateViewMatrix() {

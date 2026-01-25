@@ -2,9 +2,9 @@
 
 #include <QMatrix4x4>
 #include <QOpenGLFunctions>
+#include <QOpenGLShaderProgram>
 #include <QOpenGLWidget>
 #include <QVector3D>
-#include <memory>
 
 namespace kinetix {
 
@@ -36,12 +36,13 @@ protected:
   void paintGL() override;
 
   // Mouse input
-  void mousePressEvent(QMouseEvent *event) override;
-  void mouseMoveEvent(QMouseEvent *event) override;
-  void wheelEvent(QWheelEvent *event) override;
+  void mousePressEvent(QMouseEvent *event);
+  void mouseMoveEvent(QMouseEvent *event);
+  void wheelEvent(QWheelEvent *event);
 
 private:
   void updateViewMatrix();
+  void renderInfiniteGrid();
 
   // Camera state
   QVector3D m_cameraPos = {5.0f, 5.0f, 5.0f};
@@ -55,6 +56,9 @@ private:
   // Matrices
   QMatrix4x4 m_projectionMatrix;
   QMatrix4x4 m_viewMatrix;
+
+  // Shaders
+  std::unique_ptr<QOpenGLShaderProgram> m_gridShader;
 
   // Mouse tracking
   QPoint m_lastMousePos;

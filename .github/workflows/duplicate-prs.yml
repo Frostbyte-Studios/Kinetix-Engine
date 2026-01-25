@@ -1,0 +1,60 @@
+name: Duplicate PR Check
+
+on:
+  pull_request_target:
+    types: [opened]
+
+jobs:
+  check-duplicates:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install opencode
+        run: curl -fsSL https://opencode.ai/install | bash
+
+      - name: Check for duplicate PRs
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OPENCODE_PERMISSION: |
+            {
+              "bash": {
+                "*": "deny",
+                "gh pr*": "allow"
+              },
+              "webfetch": "deny"
+            }
+        run: |
+          /home/runner/.opencode/bin/opencode run -m opencode/minimax-m2.1-free "A new pull request has been opened:
+
+          PR number:
+          ${{ github.event.pull_request.number }}
+
+          Lookup this pull request and search through existing open and closed pull requests (excluding #${{ github.event.pull_request.number }}) in this repository to find any potential duplicates or PRs that address the same issue.
+
+          Consider:
+          1. Similar titles or descriptions
+          2. Changes in the same files or components
+          3. Related issue links
+
+          If you find any potential duplicates, please comment on the new PR with:
+          - A brief explanation of why it might be a duplicate
+          - Links to the potentially duplicate PRs
+          - A suggestion to check those PRs first
+
+          Use this format for the comment:
+          '_The following comment was made by an AI, it may be inaccurate:_
+
+          This PR might be a duplicate or related to existing PRs. Please check:
+          - #[pr_number]: [brief description of similarity]
+
+          Feel free to ignore if none of these address your specific case.'
+
+          If no clear duplicates are found, do not comment."
