@@ -29,6 +29,9 @@ void ViewportWidget::initializeGL() {
   initializeOpenGLFunctions();
   glClearColor(0.15f, 0.15f, 0.15f, 1.0f);
   glEnable(GL_DEPTH_TEST);
+  glEnable(GL_LINE_SMOOTH);
+  glEnable(GL_POINT_SMOOTH);
+  glShadeModel(GL_SMOOTH);
 }
 
 void ViewportWidget::resizeGL(int w, int h) {
@@ -54,6 +57,68 @@ void ViewportWidget::paintGL() {
     glVertex3f(10.0f, 0.0f, float(i));
   }
   glEnd();
+
+  // Render the actual geometry
+  if (m_geometry) {
+    glEnable(GL_LIGHTING);
+    glEnable(GL_LIGHT0);
+    glEnable(GL_COLOR_MATERIAL);
+
+    // Simple headlamp lighting
+    GLfloat lightPos[] = {m_cameraPos.x(), m_cameraPos.y(), m_cameraPos.z(),
+                          1.0f};
+    glLightfv(GL_LIGHT0, GL_POSITION, lightPos);
+
+    // Draw shaded triangles
+    glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+    glBegin(GL_TRIANGLES);
+    for (uint32_t idx : m_geometry->indices) {
+      if (idx < m_geometry->P.size()) {
+        if (idx < m_geometry->Cd.size()) {
+          glColor3f(m_geometry->Cd[idx].x, m_geometry->Cd[idx].y,
+                    m_geometry->Cd[idx].z);
+        } else {
+          glColor3f(0.6f, 0.6f, 0.6f); // Default gray
+        }
+
+        if (idx < m_geometry->N.size()) {
+          glNormal3f(m_geometry->N[idx].x, m_geometry->N[idx].y,
+                     m_geometry->N[idx].z);
+        }
+
+        glVertex3f(m_geometry->P[idx].x, m_geometry->P[idx].y,
+                   m_geometry->P[idx].z);
+      }
+    }
+    glEnd();
+
+    glDisable(GL_LIGHTING);
+
+    // Draw wireframe overlay (darkened)
+    glEnable(GL_POLYGON_OFFSET_FILL);
+    glPolygonOffset(1.0, 1.0);
+    glColor3f(0.1f, 0.1f, 0.1f);
+    glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+    glBegin(GL_TRIANGLES);
+    for (uint32_t idx : m_geometry->indices) {
+      if (idx < m_geometry->P.size()) {
+        glVertex3f(m_geometry->P[idx].x, m_geometry->P[idx].y,
+                   m_geometry->P[idx].z);
+      }
+    }
+    glEnd();
+    glDisable(GL_POLYGON_OFFSET_FILL);
+    glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+
+    // Draw points (always)
+    glPointSize(3.0f);
+    glBegin(GL_POINTS);
+    glColor3f(1.0f, 1.0f, 1.0f);
+    for (const auto &p : m_geometry->P) {
+      glVertex3f(p.x, p.y, p.z);
+    }
+    glEnd();
+  }
 
   // Draw coordinate axes
   glBegin(GL_LINES);

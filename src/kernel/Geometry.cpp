@@ -22,6 +22,11 @@ Geometry Geometry::createBox(float size) {
       0, 1, 5, 5, 4, 0  // Bottom
   };
 
+  // Add basic normals (pointing away from origin)
+  for (const auto &p : geo.P) {
+    geo.N.push_back(glm::normalize(p));
+  }
+
   return geo;
 }
 
