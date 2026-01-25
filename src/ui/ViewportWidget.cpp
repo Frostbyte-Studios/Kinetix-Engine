@@ -50,11 +50,11 @@ void ViewportWidget::paintGL() {
   glColor3f(0.3f, 0.3f, 0.3f);
 
   // Draw grid lines
-  for (int i = -10; i <= 10; ++i) {
-    glVertex3f(float(i), 0.0f, -10.0f);
-    glVertex3f(float(i), 0.0f, 10.0f);
-    glVertex3f(-10.0f, 0.0f, float(i));
-    glVertex3f(10.0f, 0.0f, float(i));
+  for (int i = -50; i <= 50; i += 10) {
+    glVertex3f(float(i), 0.0f, -50.0f);
+    glVertex3f(float(i), 0.0f, 50.0f);
+    glVertex3f(-50.0f, 0.0f, float(i));
+    glVertex3f(50.0f, 0.0f, float(i));
   }
   glEnd();
 
@@ -206,9 +206,10 @@ void ViewportWidget::mouseMoveEvent(QMouseEvent *event) {
 }
 
 void ViewportWidget::wheelEvent(QWheelEvent *event) {
-  // Zoom
-  m_orbitRadius -= event->angleDelta().y() * 0.01f;
-  m_orbitRadius = std::clamp(m_orbitRadius, 1.0f, 100.0f);
+  float factor = std::pow(1.001f, -event->angleDelta().y());
+  m_orbitRadius *= factor;
+
+  m_orbitRadius = std::clamp(m_orbitRadius, 1.0f, 500.0f);
   update();
 }
 
