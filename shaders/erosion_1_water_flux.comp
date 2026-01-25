@@ -1,0 +1,56 @@
+#version 450
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(std430, binding = 0) buffer HeightBuffer { float b[]; }; // Terrain height
+layout(std430, binding = 1) buffer WaterBuffer  { float d[]; }; // Water depth
+layout(std430, binding = 2) buffer FluxBuffer   { vec4 f[];  }; // Flux: x=L, y=R, z=T, w=B
+
+layout(push_constant) uniform Constants {
+    uint resX;
+    uint resZ;
+    float dt;
+    float gravity;
+    float pipeLength;
+    float pipeArea;
+    float rainAmount;
+} pc;
+
+uint idx(uint x, uint z) { return z * pc.resX + x; }
+
+void main() {
+    uint x = gl_GlobalInvocationID.x;
+    uint z = gl_GlobalInvocationID.y;
+    if (x >= pc.resX || z >= pc.resZ) return;
+
+    uint i = idx(x, z);
+
+    // 1. Add rain
+    d[i] += pc.rainAmount * pc.dt;
+
+    // 2. Compute Flux
+    float h = b[i] + d[i];
+    vec4 flux = f[i];
+    
+    // Neighbors
+    float hL = (x > 0)           ? b[idx(x-1, z)] + d[idx(x-1, z)] : h;
+    float hR = (x < pc.resX - 1) ? b[idx(x+1, z)] + d[idx(x+1, z)] : h;
+    float hT = (z > 0)           ? b[idx(x, z-1)] + d[idx(x, z-1)] : h;
+    float hB = (z < pc.resZ - 1) ? b[idx(x, z+1)] + d[idx(x, z+1)] : h;
+
+    float acc = pc.dt * pc.pipeArea * pc.gravity / pc.pipeLength;
+    
+    flux.x = max(0.0, flux.x + acc * (h - hL)); // Left
+    flux.y = max(0.0, flux.y + acc * (h - hR)); // Right
+    flux.z = max(0.0, flux.z + acc * (h - hT)); // Top
+    flux.w = max(0.0, flux.w + acc * (h - hB)); // Bottom
+
+    // Scaling factor K
+    float sumFlux = flux.x + flux.y + flux.z + flux.w;
+    if (sumFlux > 0.0) {
+        float K = min(1.0, d[i] / (sumFlux * pc.dt + 0.000001));
+        flux *= K;
+    }
+
+    f[i] = flux;
+}

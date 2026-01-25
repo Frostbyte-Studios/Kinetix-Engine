@@ -1,5 +1,6 @@
 #include "GPUCompute.h"
 #include <cstring>
+#include <fstream>
 #include <spdlog/spdlog.h>
 #include <stdexcept>
 
@@ -194,9 +195,21 @@ bool GPUComputeManager::createInstance() {
   appInfo.engineVersion = VK_MAKE_VERSION(1, 0, 0);
   appInfo.apiVersion = VK_API_VERSION_1_2;
 
+  std::vector<const char *> extensions;
+#ifdef __APPLE__
+  extensions.push_back(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
+  extensions.push_back(VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME);
+#endif
+
   VkInstanceCreateInfo createInfo = {};
   createInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
   createInfo.pApplicationInfo = &appInfo;
+  createInfo.enabledExtensionCount = static_cast<uint32_t>(extensions.size());
+  createInfo.ppEnabledExtensionNames = extensions.data();
+
+#ifdef __APPLE__
+  createInfo.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
+#endif
 
   if (vkCreateInstance(&createInfo, nullptr, &instance) != VK_SUCCESS) {
     spdlog::error("Failed to create Vulkan instance");
@@ -576,6 +589,218 @@ void GPUFluidGrid::downloadVelocity(std::vector<float> &u,
   m_manager.downloadFromBuffer(m_uBuffer, u.data(), u.size() * sizeof(float));
   m_manager.downloadFromBuffer(m_vBuffer, v.data(), v.size() * sizeof(float));
   m_manager.downloadFromBuffer(m_wBuffer, w.data(), w.size() * sizeof(float));
+}
+
+// --- GPUHeightfieldErosion ---
+
+static std::vector<uint32_t> loadShaderBinary(const std::string &path) {
+  std::ifstream file(path, std::ios::binary | std::ios::ate);
+  if (!file.is_open()) {
+    spdlog::error("Failed to open shader file: {}", path);
+    return {};
+  }
+  size_t fileSize = (size_t)file.tellg();
+  std::vector<uint32_t> buffer(fileSize / sizeof(uint32_t));
+  file.seekg(0);
+  file.read((char *)buffer.data(), fileSize);
+  return buffer;
+}
+
+GPUHeightfieldErosion::GPUHeightfieldErosion(GPUComputeManager &manager)
+    : m_manager(manager) {}
+
+GPUHeightfieldErosion::~GPUHeightfieldErosion() {
+  m_manager.destroyBuffer(m_heightBuffer);
+  m_manager.destroyBuffer(m_waterBuffer);
+  m_manager.destroyBuffer(m_fluxBuffer);
+  m_manager.destroyBuffer(m_velocityBuffer);
+  m_manager.destroyBuffer(m_sedimentBufferA);
+  m_manager.destroyBuffer(m_sedimentBufferB);
+}
+
+void GPUHeightfieldErosion::initialize(uint32_t resX, uint32_t resZ) {
+  m_resX = resX;
+  m_resZ = resZ;
+  size_t count = resX * resZ;
+
+  auto flags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+               VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+
+  m_heightBuffer = m_manager.createBuffer(
+      count * sizeof(float), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, flags);
+  m_waterBuffer = m_manager.createBuffer(
+      count * sizeof(float), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, flags);
+  m_fluxBuffer = m_manager.createBuffer(
+      count * sizeof(float) * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, flags);
+  m_velocityBuffer = m_manager.createBuffer(
+      count * sizeof(float) * 2, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, flags);
+  m_sedimentBufferA = m_manager.createBuffer(
+      count * sizeof(float), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, flags);
+  m_sedimentBufferB = m_manager.createBuffer(
+      count * sizeof(float), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, flags);
+
+  loadKernels();
+}
+
+void GPUHeightfieldErosion::loadKernels() {
+  auto fluxSpv = loadShaderBinary("shaders/erosion_1_water_flux.spv");
+  auto updateSpv = loadShaderBinary("shaders/erosion_2_water_update.spv");
+  auto erosionSpv =
+      loadShaderBinary("shaders/erosion_3_erosion_deposition.spv");
+  auto advectionSpv = loadShaderBinary("shaders/erosion_4_advection.spv");
+  auto evaporationSpv = loadShaderBinary("shaders/erosion_5_evaporation.spv");
+
+  // Bindings: 0(H), 1(W), 2(F)
+  std::vector<VkDescriptorSetLayoutBinding> b1 = {
+      {0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT,
+       nullptr},
+      {1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT,
+       nullptr},
+      {2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT,
+       nullptr}};
+  m_fluxKernel = m_manager.getOrCreatePipeline("erosion_flux", fluxSpv, b1);
+
+  // Bindings: 0(W), 1(F), 2(V)
+  std::vector<VkDescriptorSetLayoutBinding> b2 = {
+      {0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT,
+       nullptr},
+      {1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT,
+       nullptr},
+      {2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT,
+       nullptr}};
+  m_updateKernel =
+      m_manager.getOrCreatePipeline("erosion_update", updateSpv, b2);
+
+  // Bindings: 0(H), 1(W), 2(V), 3(S)
+  std::vector<VkDescriptorSetLayoutBinding> b3 = {
+      {0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT,
+       nullptr},
+      {1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT,
+       nullptr},
+      {2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT,
+       nullptr},
+      {3, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT,
+       nullptr}};
+  m_erosionKernel =
+      m_manager.getOrCreatePipeline("erosion_apply", erosionSpv, b3);
+
+  // Bindings: 0(Sin), 1(Sout), 2(V)
+  std::vector<VkDescriptorSetLayoutBinding> b4 = {
+      {0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT,
+       nullptr},
+      {1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT,
+       nullptr},
+      {2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT,
+       nullptr}};
+  m_advectionKernel =
+      m_manager.getOrCreatePipeline("erosion_adv", advectionSpv, b4);
+
+  // Bindings: 0(W)
+  std::vector<VkDescriptorSetLayoutBinding> b5 = {
+      {0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT,
+       nullptr}};
+  m_evaporationKernel =
+      m_manager.getOrCreatePipeline("erosion_evap", evaporationSpv, b5);
+}
+
+void GPUHeightfieldErosion::uploadHeight(const std::vector<float> &heights) {
+  m_manager.uploadToBuffer(m_heightBuffer, heights.data(),
+                           heights.size() * sizeof(float));
+}
+
+void GPUHeightfieldErosion::downloadHeight(std::vector<float> &heights) {
+  heights.resize(m_resX * m_resZ);
+  m_manager.downloadFromBuffer(m_heightBuffer, heights.data(),
+                               m_heightBuffer.size);
+}
+
+void GPUHeightfieldErosion::step(float dt, float rainAmount, float pipeLength,
+                                 float pipeArea, float gravity, float kc,
+                                 float ks, float kd, float evaporation) {
+  if (!m_fluxKernel)
+    return;
+
+  uint32_t groupsX = (m_resX + 15) / 16;
+  uint32_t groupsZ = (m_resZ + 15) / 16;
+
+  VkCommandBuffer cmd = m_manager.beginCompute();
+
+  auto updateSet = [&](ComputePipeline *pipe,
+                       const std::vector<ComputeBuffer *> &buffers) {
+    std::vector<VkWriteDescriptorSet> writes;
+    std::vector<VkDescriptorBufferInfo> infos(buffers.size());
+    for (size_t i = 0; i < buffers.size(); ++i) {
+      infos[i] = {buffers[i]->buffer, 0, buffers[i]->size};
+      VkWriteDescriptorSet w = {};
+      w.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+      w.dstSet = pipe->descriptorSet;
+      w.dstBinding = (uint32_t)i;
+      w.descriptorCount = 1;
+      w.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+      w.pBufferInfo = &infos[i];
+      writes.push_back(w);
+    }
+    vkUpdateDescriptorSets(m_manager.device, (uint32_t)writes.size(),
+                           writes.data(), 0, nullptr);
+  };
+
+  // Flux
+  updateSet(m_fluxKernel, {&m_heightBuffer, &m_waterBuffer, &m_fluxBuffer});
+  m_fluxKernel->bind(cmd);
+  struct {
+    uint32_t x, z;
+    float dt, g, l, a, r;
+  } pc1 = {m_resX, m_resZ, dt, gravity, pipeLength, pipeArea, rainAmount};
+  vkCmdPushConstants(cmd, m_fluxKernel->pipelineLayout,
+                     VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pc1), &pc1);
+  m_fluxKernel->dispatch(cmd, groupsX, groupsZ);
+
+  // Update
+  updateSet(m_updateKernel, {&m_waterBuffer, &m_fluxBuffer, &m_velocityBuffer});
+  m_updateKernel->bind(cmd);
+  struct {
+    uint32_t x, z;
+    float dt;
+  } pc2 = {m_resX, m_resZ, dt};
+  vkCmdPushConstants(cmd, m_updateKernel->pipelineLayout,
+                     VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pc2), &pc2);
+  m_updateKernel->dispatch(cmd, groupsX, groupsZ);
+
+  // Erosion
+  ComputeBuffer *sCur = m_useBufferA ? &m_sedimentBufferA : &m_sedimentBufferB;
+  updateSet(m_erosionKernel,
+            {&m_heightBuffer, &m_waterBuffer, &m_velocityBuffer, sCur});
+  m_erosionKernel->bind(cmd);
+  struct {
+    uint32_t x, z;
+    float kc, ks, kd;
+  } pc3 = {m_resX, m_resZ, kc, ks, kd};
+  vkCmdPushConstants(cmd, m_erosionKernel->pipelineLayout,
+                     VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pc3), &pc3);
+  m_erosionKernel->dispatch(cmd, groupsX, groupsZ);
+
+  // Advection
+  ComputeBuffer *sIn = m_useBufferA ? &m_sedimentBufferA : &m_sedimentBufferB;
+  ComputeBuffer *sOut = m_useBufferA ? &m_sedimentBufferB : &m_sedimentBufferA;
+  updateSet(m_advectionKernel, {sIn, sOut, &m_velocityBuffer});
+  m_advectionKernel->bind(cmd);
+  vkCmdPushConstants(cmd, m_advectionKernel->pipelineLayout,
+                     VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pc2), &pc2);
+  m_advectionKernel->dispatch(cmd, groupsX, groupsZ);
+  m_useBufferA = !m_useBufferA;
+
+  // Evaporation
+  updateSet(m_evaporationKernel, {&m_waterBuffer});
+  m_evaporationKernel->bind(cmd);
+  struct {
+    uint32_t x, z;
+    float dt, evap;
+  } pc5 = {m_resX, m_resZ, dt, evaporation};
+  vkCmdPushConstants(cmd, m_evaporationKernel->pipelineLayout,
+                     VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pc5), &pc5);
+  m_evaporationKernel->dispatch(cmd, groupsX, groupsZ);
+
+  m_manager.endCompute(cmd);
 }
 
 } // namespace kinetix

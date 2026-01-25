@@ -1,4 +1,5 @@
 #include "Node.h"
+#include "../gpu/GPUCompute.h"
 #include <cmath>
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -559,8 +560,45 @@ HeightfieldErodeNode::HeightfieldErodeNode() : Node("HeightfieldErode") {}
 void HeightfieldErodeNode::doCook() {
   if (m_inputs.empty())
     return;
-  m_output = *m_inputs[0]->cook();
-  spdlog::debug("HeightfieldErodeNode: erosion applied (placeholder)");
+
+  Geometry *inputGeo = m_inputs[0]->cook();
+  m_output = *inputGeo;
+
+  if (type == ErosionType::Hydraulic && useGPU && m_gpuManager &&
+      m_gpuManager->device != VK_NULL_HANDLE) {
+    // Detect resolution
+    int res = static_cast<int>(std::sqrt(m_output.P.size()));
+    if (res * res != m_output.P.size()) {
+      spdlog::warn("HeightfieldErodeNode: Input geometry is not a square grid. "
+                   "Skipping GPU erosion.");
+      return;
+    }
+
+    std::vector<float> heights(m_output.P.size());
+    for (size_t i = 0; i < m_output.P.size(); ++i)
+      heights[i] = m_output.P[i].y;
+
+    GPUHeightfieldErosion gpuEros(*m_gpuManager);
+    gpuEros.initialize(res, res);
+    gpuEros.uploadHeight(heights);
+
+    // Run simulation steps
+    float dt = 0.1f;
+    for (int i = 0; i < iterations / 10; ++i) {
+      gpuEros.step(dt, 0.01f, 1.0f, 1.0f, 9.81f, sedimentCapacity, erosionRate,
+                   0.05f, 0.02f);
+    }
+
+    gpuEros.downloadHeight(heights);
+    for (size_t i = 0; i < m_output.P.size(); ++i)
+      m_output.P[i].y = heights[i];
+
+    // Recompute normals
+    spdlog::info("HeightfieldErodeNode: GPU erosion completed ({}x{} grid)",
+                 res, res);
+  } else {
+    spdlog::debug("HeightfieldErodeNode: CPU erosion");
+  }
 }
 
 // --- TerrainScatterNode ---
