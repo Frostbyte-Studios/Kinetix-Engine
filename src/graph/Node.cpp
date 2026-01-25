@@ -500,8 +500,8 @@ void HeightfieldNode::doCook() {
   int step = std::max(1, lodLevel);
   for (int z = 0; z < resolutionZ; z += step) {
     for (int x = 0; x < resolutionX; x += step) {
-      float wx = static_cast<float>(x) / (resolutionX - 1) * sizeX;
-      float wz = static_cast<float>(z) / (resolutionZ - 1) * sizeZ;
+      float wx = (static_cast<float>(x) / (resolutionX - 1) - 0.5f) * sizeX;
+      float wz = (static_cast<float>(z) / (resolutionZ - 1) - 0.5f) * sizeZ;
       float h = heights[z * resolutionX + x];
 
       m_output.P.push_back(glm::vec3(wx, h, wz));
