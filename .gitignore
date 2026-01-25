@@ -23,6 +23,7 @@ Thumbs.db
 *.dylib
 *.dll
 *.exe
+*.spv
 
 # vcpkg
 vcpkg_installed/
