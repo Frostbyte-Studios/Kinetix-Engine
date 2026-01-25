@@ -1,0 +1,47 @@
+#version 450
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(std430, binding = 0) buffer HeightBuffer   { float b[]; }; // Terrain height
+layout(std430, binding = 1) buffer WaterBuffer    { float d[]; }; // Water depth
+layout(std430, binding = 2) buffer VelocityBuffer { vec2 v[];  }; // Velocity
+layout(std430, binding = 3) buffer SedimentBuffer { float s[]; }; // Suspended sediment
+
+layout(push_constant) uniform Constants {
+    uint resX;
+    uint resZ;
+    float kc; // Capacity constant
+    float ks; // Dissolving constant (erosion)
+    float kd; // Deposition constant
+} pc;
+
+uint idx(uint x, uint z) { return z * pc.resX + x; }
+
+void main() {
+    uint x = gl_GlobalInvocationID.x;
+    uint z = gl_GlobalInvocationID.y;
+    if (x >= pc.resX || z >= pc.resZ || x == 0 || z == 0 || x == pc.resX - 1 || z == pc.resZ - 1) return;
+
+    uint i = idx(x, z);
+
+    // 1. Calculate Slope
+    float dx = (b[idx(x+1,z)] - b[idx(x-1,z)]) * 0.5;
+    float dz = (b[idx(x,z+1)] - b[idx(x,z-1)]) * 0.5;
+    float slope = clamp(length(vec2(dx, dz)), 0.0, 1.0);
+
+    // 2. Capacity C
+    float vel = length(v[idx(x,z)]);
+    float C = pc.kc * slope * vel;
+
+    // 3. Erosion / Deposition
+    float currentS = s[i];
+    if (C > currentS) {
+        float erode = pc.ks * (C - currentS);
+        b[i] -= erode;
+        s[i] += erode;
+    } else {
+        float deposit = pc.kd * (currentS - C);
+        b[i] += deposit;
+        s[i] -= deposit;
+    }
+}

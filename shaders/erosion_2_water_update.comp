@@ -1,0 +1,46 @@
+#version 450
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(std430, binding = 0) buffer WaterBuffer    { float d[]; }; // Water depth
+layout(std430, binding = 1) buffer FluxBuffer     { vec4 f[];  }; // Flux
+layout(std430, binding = 2) buffer VelocityBuffer { vec2 v[];  }; // Velocity field
+
+layout(push_constant) uniform Constants {
+    uint resX;
+    uint resZ;
+    float dt;
+} pc;
+
+uint idx(uint x, uint z) { return z * pc.resX + x; }
+
+void main() {
+    uint x = gl_GlobalInvocationID.x;
+    uint z = gl_GlobalInvocationID.y;
+    if (x >= pc.resX || z >= pc.resZ) return;
+
+    uint i = idx(x, z);
+
+    // 1. Update Water Height
+    float fin = 0.0;
+    if (x > 0)           fin += f[idx(x-1, z)].y; // R-flux from left neighbor
+    if (x < pc.resX - 1) fin += f[idx(x+1, z)].x; // L-flux from right neighbor
+    if (z > 0)           fin += f[idx(x, z-1)].w; // B-flux from top neighbor
+    if (z < pc.resZ - 1) fin += f[idx(x, z+1)].z; // T-flux from bottom neighbor
+
+    vec4 fout_vec = f[i];
+    float fout = fout_vec.x + fout_vec.y + fout_vec.z + fout_vec.w;
+
+    float deltaW = (fin - fout) * pc.dt;
+    d[i] = max(0.0, d[i] + deltaW);
+
+    // 2. Compute Velocity Field
+    float ux = (x > 0 && x < pc.resX - 1) 
+               ? (f[idx(x-1, z)].y - fout_vec.x + fout_vec.y - f[idx(x+1, z)].x) * 0.5
+               : 0.0;
+    float uz = (z > 0 && z < pc.resZ - 1) 
+               ? (f[idx(x, z-1)].w - fout_vec.z + fout_vec.w - f[idx(x, z+1)].z) * 0.5
+               : 0.0;
+               
+    v[i] = vec2(ux, uz);
+}

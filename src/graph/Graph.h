@@ -20,6 +20,7 @@ public:
   template <typename T, typename... Args>
   std::shared_ptr<T> createNode(Args &&...args) {
     auto node = std::make_shared<T>(std::forward<Args>(args)...);
+    node->setGPUManager(m_gpuManager);
     m_nodes.push_back(node);
     return node;
   }
@@ -39,10 +40,18 @@ public:
   /// Returns a topologically sorted list of nodes (dependencies first).
   std::vector<std::shared_ptr<Node>> getTopologicalOrder() const;
 
+  /// Sets the GPU manager for the graph (and its nodes).
+  void
+  setGPUManager(class GPUComputeManager *manager) { // Use forward decl pointer
+    m_gpuManager = manager;
+  }
+  class GPUComputeManager *getGPUManager() const { return m_gpuManager; }
+
 private:
   std::vector<std::shared_ptr<Node>> m_nodes;
   std::vector<Link> m_links;
   std::shared_ptr<Node> m_outputNode;
+  class GPUComputeManager *m_gpuManager = nullptr;
 };
 
 } // namespace kinetix

@@ -10,20 +10,41 @@
 #include <QSplitter>
 #include <QStatusBar>
 
+#include "../gpu/GPUCompute.h"
 #include "../graph/Node.h"
+#include <spdlog/spdlog.h>
 
 namespace kinetix {
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
+  m_gpuManager = std::make_unique<GPUComputeManager>();
+  if (!m_gpuManager->initialize()) {
+    spdlog::error("Failed to initialize GPU Compute");
+  }
+
   m_graph = std::make_unique<Graph>();
+  m_graph->setGPUManager(m_gpuManager.get());
+
   setupUI();
   setupMenus();
   setupDockWidgets();
 
-  // Temporary: Create a test node and add it to the graph
-  auto box = m_graph->createNode<BoxNode>(2.0f);
-  m_graph->setOutputNode(box);
-  m_viewport->setGeometry(m_graph->evaluate());
+  // Temporary: Create a test graph with GPU Erosion
+  auto hf = m_graph->createNode<HeightfieldNode>(512, 100.0f);
+  hf->noiseAmplitude = 40.0f;
+  hf->noiseFrequency = 0.015f;
+
+  auto erode = m_graph->createNode<HeightfieldErodeNode>();
+  erode->iterations = 500; // 500 steps of erosion!
+  erode->useGPU = true;
+  erode->addInput(hf);
+
+  m_graph->setOutputNode(erode);
+
+  auto result = m_graph->evaluate();
+  if (result) {
+    m_viewport->setGeometry(result);
+  }
 }
 
 MainWindow::~MainWindow() = default;

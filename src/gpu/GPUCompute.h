@@ -191,4 +191,48 @@ private:
   ComputePipeline *m_projectKernel = nullptr;
 };
 
+/**
+ * @brief GPU-accelerated hydraulic erosion (Virtual Pipe model).
+ */
+class GPUHeightfieldErosion {
+public:
+  GPUHeightfieldErosion(GPUComputeManager &manager);
+  ~GPUHeightfieldErosion();
+
+  /// Initialize with heightfield resolution
+  void initialize(uint32_t resX, uint32_t resZ);
+
+  /// Synchronize height data from CPU to GPU
+  void uploadHeight(const std::vector<float> &heights);
+
+  /// Step the simulation on GPU
+  void step(float dt, float rainAmount, float pipeLength, float pipeArea,
+            float gravity, float kc, float ks, float kd, float evaporation);
+
+  /// Download modified height data from GPU
+  void downloadHeight(std::vector<float> &heights);
+
+private:
+  GPUComputeManager &m_manager;
+  uint32_t m_resX = 0, m_resZ = 0;
+
+  // Persistent Buffers
+  ComputeBuffer m_heightBuffer;    // binding 0
+  ComputeBuffer m_waterBuffer;     // binding 1
+  ComputeBuffer m_fluxBuffer;      // binding 2
+  ComputeBuffer m_velocityBuffer;  // binding 3
+  ComputeBuffer m_sedimentBufferA; // binding 4
+  ComputeBuffer m_sedimentBufferB; // binding 5
+  bool m_useBufferA = true;
+
+  // Shaders
+  ComputePipeline *m_fluxKernel = nullptr;
+  ComputePipeline *m_updateKernel = nullptr;
+  ComputePipeline *m_erosionKernel = nullptr;
+  ComputePipeline *m_advectionKernel = nullptr;
+  ComputePipeline *m_evaporationKernel = nullptr;
+
+  void loadKernels();
+};
+
 } // namespace kinetix

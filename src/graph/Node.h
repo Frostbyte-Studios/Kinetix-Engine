@@ -43,6 +43,10 @@ public:
     return m_inputs;
   }
 
+  void setGPUManager(class GPUComputeManager *manager) {
+    m_gpuManager = manager;
+  }
+
 protected:
   /// Override this to implement the node's cooking logic.
   virtual void doCook() = 0;
@@ -53,6 +57,7 @@ protected:
   Geometry m_output;
   std::vector<std::shared_ptr<Node>> m_inputs;
   std::vector<Node *> m_outputs; // Weak refs to downstream nodes
+  class GPUComputeManager *m_gpuManager = nullptr;
 
   static uint64_t s_nextId;
 };
@@ -258,6 +263,8 @@ public:
   int dropletsPerIteration = 1000;
   float sedimentCapacity = 0.1f;
   float erosionRate = 0.1f;
+
+  bool useGPU = true;
 
 protected:
   void doCook() override;

@@ -1,0 +1,50 @@
+#version 450
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(std430, binding = 0) buffer SedimentIn  { float s_in[];  }; 
+layout(std430, binding = 1) buffer SedimentOut { float s_out[]; }; 
+layout(std430, binding = 2) buffer VelocityBuffer { vec2 v[];     }; 
+
+layout(push_constant) uniform Constants {
+    uint resX;
+    uint resZ;
+    float dt;
+} pc;
+
+uint idx(uint x, uint z) { return z * pc.resX + x; }
+
+float sampleSediment(float x, float z) {
+    x = clamp(x, 0.0, float(pc.resX - 1));
+    z = clamp(z, 0.0, float(pc.resZ - 1));
+    
+    uint i0 = uint(floor(x));
+    uint j0 = uint(floor(z));
+    uint i1 = min(i0 + 1, pc.resX - 1);
+    uint j1 = min(j0 + 1, pc.resZ - 1);
+    
+    float fx = x - float(i0);
+    float fz = z - float(j0);
+    
+    float s00 = s_in[idx(i0, j0)];
+    float s10 = s_in[idx(i1, j0)];
+    float s01 = s_in[idx(i0, j1)];
+    float s11 = s_in[idx(i1, j1)];
+    
+    return mix(mix(s00, s10, fx), mix(s01, s11, fx), fz);
+}
+
+void main() {
+    uint x = gl_GlobalInvocationID.x;
+    uint z = gl_GlobalInvocationID.y;
+    if (x >= pc.resX || z >= pc.resZ) return;
+
+    uint i = idx(x, z);
+
+    // Semi-Lagrangian Advection
+    vec2 vel = v[i];
+    float oldX = float(x) - vel.x * pc.dt;
+    float oldZ = float(z) - vel.y * pc.dt;
+
+    s_out[i] = sampleSediment(oldX, oldZ);
+}

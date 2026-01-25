@@ -39,6 +39,7 @@ private:
 
   // Engine state
   std::unique_ptr<Graph> m_graph;
+  std::unique_ptr<class GPUComputeManager> m_gpuManager;
 };
 
 } // namespace kinetix

@@ -25,11 +25,11 @@ add_subdirectory(src/core)
 add_subdirectory(src/kernel)
 add_subdirectory(src/sops)
 add_subdirectory(src/vop)
+add_subdirectory(src/gpu)
 add_subdirectory(src/graph)
 add_subdirectory(src/scripting)
 add_subdirectory(src/simulation)
 add_subdirectory(src/volume)
-add_subdirectory(src/gpu)
 add_subdirectory(src/demos)
 add_subdirectory(src/render)
 add_subdirectory(src/io)
@@ -59,6 +59,29 @@ target_link_libraries(kinetix PRIVATE
     Qt6::OpenGLWidgets
     Vulkan::Vulkan
 )
+
+# --- Shader Compilation ---
+find_program(GLSL_VALIDATOR glslangValidator)
+if(GLSL_VALIDATOR)
+    file(GLOB_RECURSE SHADER_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.comp")
+    foreach(SHADER ${SHADER_SOURCES})
+        get_filename_component(FILE_NAME ${SHADER} NAME)
+        set(SPV_FILE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${FILE_NAME}.spv")
+        
+        add_custom_command(
+            OUTPUT ${SPV_FILE}
+            COMMAND ${GLSL_VALIDATOR} -V ${SHADER} -o ${SPV_FILE}
+            DEPENDS ${SHADER}
+            COMMENT "Compiling shader ${FILE_NAME}"
+        )
+        list(APPEND SPV_FILES ${SPV_FILE})
+    endforeach()
+    
+    add_custom_target(kinetix_shaders ALL DEPENDS ${SPV_FILES})
+    add_dependencies(kinetix kinetix_shaders)
+else()
+    message(WARNING "glslangValidator not found. Shaders will not be auto-compiled.")
+endif()
 
 # --- Tests ---
 if(KINETIX_BUILD_TESTS)

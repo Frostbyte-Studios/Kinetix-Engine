@@ -1,0 +1,23 @@
+#version 450
+
+layout(local_size_x = 16, local_size_y = 16) in;
+
+layout(std430, binding = 0) buffer WaterBuffer { float d[]; }; 
+
+layout(push_constant) uniform Constants {
+    uint resX;
+    uint resZ;
+    float dt;
+    float evaporationRate;
+} pc;
+
+uint idx(uint x, uint z) { return z * pc.resX + x; }
+
+void main() {
+    uint x = gl_GlobalInvocationID.x;
+    uint z = gl_GlobalInvocationID.y;
+    if (x >= pc.resX || z >= pc.resZ) return;
+
+    uint i = idx(x, z);
+    d[i] *= (1.0 - pc.evaporationRate * pc.dt);
+}

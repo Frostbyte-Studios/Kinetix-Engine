@@ -94,30 +94,35 @@ void ViewportWidget::paintGL() {
 
     glDisable(GL_LIGHTING);
 
-    // Draw wireframe overlay (darkened)
-    glEnable(GL_POLYGON_OFFSET_FILL);
-    glPolygonOffset(1.0, 1.0);
-    glColor3f(0.1f, 0.1f, 0.1f);
-    glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
-    glBegin(GL_TRIANGLES);
-    for (uint32_t idx : m_geometry->indices) {
-      if (idx < m_geometry->P.size()) {
-        glVertex3f(m_geometry->P[idx].x, m_geometry->P[idx].y,
-                   m_geometry->P[idx].z);
+    // Draw wireframe overlay (subtle)
+    int numTris = m_geometry->numFaces();
+    if (numTris < 50000) { // Only draw wireframe for manageable densities
+      glEnable(GL_POLYGON_OFFSET_FILL);
+      glPolygonOffset(1.0, 1.0);
+      glColor3f(0.1f, 0.1f, 0.1f);
+      glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+      glBegin(GL_TRIANGLES);
+      for (uint32_t idx : m_geometry->indices) {
+        if (idx < m_geometry->P.size()) {
+          glVertex3f(m_geometry->P[idx].x, m_geometry->P[idx].y,
+                     m_geometry->P[idx].z);
+        }
       }
+      glEnd();
+      glDisable(GL_POLYGON_OFFSET_FILL);
     }
-    glEnd();
-    glDisable(GL_POLYGON_OFFSET_FILL);
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 
-    // Draw points (always)
-    glPointSize(3.0f);
-    glBegin(GL_POINTS);
-    glColor3f(1.0f, 1.0f, 1.0f);
-    for (const auto &p : m_geometry->P) {
-      glVertex3f(p.x, p.y, p.z);
+    // Draw points (subtle)
+    if (m_geometry->P.size() < 100000) {
+      glPointSize(2.0f);
+      glBegin(GL_POINTS);
+      glColor4f(1.0f, 1.0f, 1.0f, 0.5f);
+      for (const auto &p : m_geometry->P) {
+        glVertex3f(p.x, p.y, p.z);
+      }
+      glEnd();
     }
-    glEnd();
   }
 
   // Draw coordinate axes
@@ -138,18 +143,18 @@ void ViewportWidget::paintGL() {
 }
 
 void ViewportWidget::updateViewMatrix() {
-  // Calculate camera position from orbit parameters
   float thetaRad = qDegreesToRadians(m_orbitTheta);
   float phiRad = qDegreesToRadians(m_orbitPhi);
 
-  m_cameraPos.setX(m_orbitRadius * std::cos(phiRad) * std::cos(thetaRad));
-  m_cameraPos.setY(m_orbitRadius * std::sin(phiRad));
-  m_cameraPos.setZ(m_orbitRadius * std::cos(phiRad) * std::sin(thetaRad));
+  m_cameraPos.setX(m_cameraTarget.x() +
+                   m_orbitRadius * std::cos(phiRad) * std::cos(thetaRad));
+  m_cameraPos.setY(m_cameraTarget.y() + m_orbitRadius * std::sin(phiRad));
+  m_cameraPos.setZ(m_cameraTarget.z() +
+                   m_orbitRadius * std::cos(phiRad) * std::sin(thetaRad));
 
   m_viewMatrix.setToIdentity();
   m_viewMatrix.lookAt(m_cameraPos, m_cameraTarget, m_cameraUp);
 
-  // Apply to OpenGL (legacy fixed-function for simplicity)
   glMatrixMode(GL_PROJECTION);
   glLoadMatrixf(m_projectionMatrix.constData());
   glMatrixMode(GL_MODELVIEW);
@@ -165,18 +170,35 @@ void ViewportWidget::mouseMoveEvent(QMouseEvent *event) {
   int dy = event->pos().y() - m_lastMousePos.y();
 
   if (event->buttons() & Qt::LeftButton) {
-    // Orbit camera
-    m_orbitTheta += dx * 0.5f;
-    m_orbitPhi += dy * 0.5f;
+    if (event->modifiers() & Qt::ControlModifier) {
+      // Pan camera
+      float thetaRad = qDegreesToRadians(m_orbitTheta);
+      QVector3D forward = (m_cameraTarget - m_cameraPos).normalized();
+      QVector3D right =
+          QVector3D::crossProduct(forward, m_cameraUp).normalized();
+      QVector3D localUp = QVector3D::crossProduct(right, forward).normalized();
 
-    // Clamp vertical angle
-    m_orbitPhi = std::clamp(m_orbitPhi, -89.0f, 89.0f);
-
-    update();
+      float panSpeed = m_orbitRadius * 0.001f;
+      m_cameraTarget -= right * dx * panSpeed;
+      m_cameraTarget += localUp * dy * panSpeed;
+      update();
+    } else {
+      // Orbit camera
+      m_orbitTheta += dx * 0.5f;
+      m_orbitPhi += dy * 0.5f;
+      m_orbitPhi = std::clamp(m_orbitPhi, -89.0f, 89.0f);
+      update();
+    }
   } else if (event->buttons() & Qt::MiddleButton) {
-    // Pan camera (simplified)
-    m_cameraTarget.setX(m_cameraTarget.x() - dx * 0.01f);
-    m_cameraTarget.setY(m_cameraTarget.y() + dy * 0.01f);
+    // Standard pan
+    float thetaRad = qDegreesToRadians(m_orbitTheta);
+    QVector3D forward = (m_cameraTarget - m_cameraPos).normalized();
+    QVector3D right = QVector3D::crossProduct(forward, m_cameraUp).normalized();
+    QVector3D localUp = QVector3D::crossProduct(right, forward).normalized();
+
+    float panSpeed = m_orbitRadius * 0.001f;
+    m_cameraTarget -= right * dx * panSpeed;
+    m_cameraTarget += localUp * dy * panSpeed;
     update();
   }
 
