@@ -10,6 +10,8 @@
 #include <QSplitter>
 #include <QStatusBar>
 
+#include "../graph/Node.h"
+
 namespace kinetix {
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
@@ -17,6 +19,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
   setupUI();
   setupMenus();
   setupDockWidgets();
+
+  // Temporary: Create a test node and add it to the graph
+  auto box = m_graph->createNode<BoxNode>(2.0f);
+  m_graph->setOutputNode(box);
+  m_viewport->setGeometry(m_graph->evaluate());
 }
 
 MainWindow::~MainWindow() = default;
