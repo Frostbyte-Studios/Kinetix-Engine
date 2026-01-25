@@ -33,3 +33,4 @@ ui_*.h
 qrc_*.cpp
 NOTE.md
 docs/flip_vellum_research.md
+.agent/
