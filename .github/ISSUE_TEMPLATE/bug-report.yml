@@ -1,0 +1,76 @@
+name: Bug report
+description: Report an issue that should be fixed
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Describe the bug you encountered
+      placeholder: What happened?
+    validations:
+      required: true
+
+  - type: input
+    id: kinetix-version
+    attributes:
+      label: Kinetix version
+      description: What version of Kinetix are you using? (e.g., commit hash or release tag)
+    validations:
+      required: false
+
+  - type: input
+    id: qt-version
+    attributes:
+      label: Qt Version
+      description: What version of Qt are you using?
+      placeholder: e.g., 6.5.2
+    validations:
+      required: false
+
+  - type: input
+    id: vulkan-version
+    attributes:
+      label: Vulkan Version
+      description: What version of Vulkan/Loader are you using?
+    validations:
+      required: false
+
+  - type: input
+    id: gpu-driver
+    attributes:
+      label: GPU / Driver
+      description: What GPU and driver version are you using?
+      placeholder: e.g., NVIDIA RTX 3080, Driver 535.104
+    validations:
+      required: false
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: How can we reproduce this issue?
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: false
+
+  - type: textarea
+    id: screenshot-or-link
+    attributes:
+      label: Screenshot and/or share link
+      description: Attach a screenshot or provide a link to a USD file/repro scene
+      placeholder: Paste link or drag and drop screenshot here
+    validations:
+      required: false
+
+  - type: input
+    id: os
+    attributes:
+      label: Operating System
+      description: what OS are you using?
+      placeholder: e.g., macOS 14.0, Ubuntu 22.04, Windows 11
+    validations:
+      required: false
