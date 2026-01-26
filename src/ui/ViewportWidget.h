@@ -1,5 +1,7 @@
 #pragma once
 
+#include <imgui.h>
+#include <ImGuizmo.h>
 #include <QMatrix4x4>
 #include <QOpenGLFunctions>
 #include <QOpenGLShaderProgram>
@@ -14,7 +16,7 @@ class Geometry;
  * @brief 3D Viewport widget for rendering geometry.
  *
  * Uses Qt's OpenGL integration for real-time rendering.
- * Supports orbit camera, pan, and zoom.
+ * Supports orbit camera, pan, and zoom with ImGuizmo transform handles.
  */
 class ViewportWidget : public QOpenGLWidget, protected QOpenGLFunctions {
   Q_OBJECT
@@ -35,14 +37,18 @@ protected:
   void resizeGL(int w, int h) override;
   void paintGL() override;
 
-  // Mouse input
-  void mousePressEvent(QMouseEvent *event);
-  void mouseMoveEvent(QMouseEvent *event);
-  void wheelEvent(QWheelEvent *event);
+  // Input events
+  void mousePressEvent(QMouseEvent *event) override;
+  void mouseReleaseEvent(QMouseEvent *event) override;
+  void mouseMoveEvent(QMouseEvent *event) override;
+  void wheelEvent(QWheelEvent *event) override;
+  void keyPressEvent(QKeyEvent *event) override;
 
 private:
   void updateViewMatrix();
   void renderInfiniteGrid();
+  void renderGizmo();
+  void computeGeometryCentroid();
 
   // Camera state
   QVector3D m_cameraPos = {5.0f, 5.0f, 5.0f};
@@ -65,6 +71,15 @@ private:
 
   // Geometry to render
   const Geometry *m_geometry = nullptr;
+  QVector3D m_geometryCentroid = {0.0f, 0.0f, 0.0f};
+
+  // Gizmo state
+  ImGuizmo::OPERATION m_gizmoOperation = ImGuizmo::TRANSLATE;
+  ImGuizmo::MODE m_gizmoMode = ImGuizmo::WORLD;
+  float m_objectMatrix[16] = {1, 0, 0, 0, 0, 1, 0, 0,
+                              0, 0, 1, 0, 0, 0, 0, 1}; // Identity
+  bool m_gizmoInitialized = false;
+  bool m_gizmoDragging = false; // Track when gizmo drag started (timing fix)
 };
 
 } // namespace kinetix

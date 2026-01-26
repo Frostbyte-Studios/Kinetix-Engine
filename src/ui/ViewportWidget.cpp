@@ -1,20 +1,38 @@
 #include "ViewportWidget.h"
 #include "../kernel/Geometry.h"
+#include "ImGuiQt.h"
+#include <ImGuizmo.h>
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QWheelEvent>
 #include <cmath>
+#include <imgui.h>
+#include <spdlog/spdlog.h>
 
 namespace kinetix {
 
 ViewportWidget::ViewportWidget(QWidget *parent) : QOpenGLWidget(parent) {
   setMinimumSize(400, 300);
+  setFocusPolicy(Qt::StrongFocus); // Enable keyboard focus
 }
 
-ViewportWidget::~ViewportWidget() = default;
+ViewportWidget::~ViewportWidget() {
+  makeCurrent();
+  ImGuiQt::shutdown();
+  doneCurrent();
+}
 
 void ViewportWidget::setGeometry(const Geometry *geo) {
   m_geometry = geo;
-  update(); // Trigger repaint
+  if (m_geometry && !m_geometry->P.empty()) {
+    computeGeometryCentroid();
+    // Initialize gizmo matrix at geometry centroid
+    m_objectMatrix[12] = m_geometryCentroid.x();
+    m_objectMatrix[13] = m_geometryCentroid.y();
+    m_objectMatrix[14] = m_geometryCentroid.z();
+    m_gizmoInitialized = true;
+  }
+  update();
 }
 
 void ViewportWidget::resetCamera() {
@@ -31,6 +49,9 @@ void ViewportWidget::initializeGL() {
   glEnable(GL_DEPTH_TEST);
   glEnable(GL_BLEND);
   glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+  // Initialize ImGui
+  ImGuiQt::init(this);
 
   // Load grid shaders
   m_gridShader = std::make_unique<QOpenGLShaderProgram>();
@@ -57,21 +78,40 @@ void ViewportWidget::paintGL() {
 
   updateViewMatrix();
 
-  // Render the actual geometry first
+  // Render the actual geometry with gizmo transform applied
   if (m_geometry) {
     glEnable(GL_DEPTH_TEST);
-    glDepthMask(GL_TRUE); // Ensure writing to depth
+    glDepthMask(GL_TRUE);
+
+    // Apply gizmo transform relative to centroid
+    glPushMatrix();
+    if (m_gizmoInitialized) {
+      // Move to centroid, apply full gizmo transform, move back
+      glTranslatef(m_geometryCentroid.x(), m_geometryCentroid.y(),
+                   m_geometryCentroid.z());
+
+      // Apply the full gizmo matrix (rotation, scale, translation offset)
+      float deltaMatrix[16];
+      for (int i = 0; i < 16; ++i)
+        deltaMatrix[i] = m_objectMatrix[i];
+      // Adjust translation to be relative
+      deltaMatrix[12] -= m_geometryCentroid.x();
+      deltaMatrix[13] -= m_geometryCentroid.y();
+      deltaMatrix[14] -= m_geometryCentroid.z();
+      glMultMatrixf(deltaMatrix);
+
+      glTranslatef(-m_geometryCentroid.x(), -m_geometryCentroid.y(),
+                   -m_geometryCentroid.z());
+    }
 
     glEnable(GL_LIGHTING);
     glEnable(GL_LIGHT0);
     glEnable(GL_COLOR_MATERIAL);
 
-    // Simple headlamp lighting
     GLfloat lightPos[] = {m_cameraPos.x(), m_cameraPos.y(), m_cameraPos.z(),
                           1.0f};
     glLightfv(GL_LIGHT0, GL_POSITION, lightPos);
 
-    // Draw shaded triangles
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
     glBegin(GL_TRIANGLES);
     for (uint32_t idx : m_geometry->indices) {
@@ -125,27 +165,74 @@ void ViewportWidget::paintGL() {
       }
       glEnd();
     }
+
+    glPopMatrix(); // Restore matrix after transform
   }
 
   // Render Infinite Grid AFTER geometry so it can be occluded properly
-  // Since it has alpha, it must be rendered after opaque objects.
   renderInfiniteGrid();
 
-  // Draw coordinate axes
-  glBegin(GL_LINES);
-  // X axis (red)
-  glColor3f(1.0f, 0.2f, 0.2f);
-  glVertex3f(0.0f, 0.0f, 0.0f);
-  glVertex3f(2.0f, 0.0f, 0.0f);
-  // Y axis (green)
-  glColor3f(0.2f, 1.0f, 0.2f);
-  glVertex3f(0.0f, 0.0f, 0.0f);
-  glVertex3f(0.0f, 2.0f, 0.0f);
-  // Z axis (blue)
-  glColor3f(0.2f, 0.2f, 1.0f);
-  glVertex3f(0.0f, 0.0f, 0.0f);
-  glVertex3f(0.0f, 0.0f, 2.0f);
-  glEnd();
+  // Render ImGuizmo gizmo overlay (replaces legacy coordinate axes)
+  renderGizmo();
+}
+
+void ViewportWidget::renderGizmo() {
+  if (!m_gizmoInitialized || !m_geometry) {
+    return;
+  }
+
+  // Get actual pixel dimensions (critical for Retina/HiDPI displays)
+  float dpr = devicePixelRatio();
+  float vpWidth = width() * dpr;
+  float vpHeight = height() * dpr;
+
+  ImGuiQt::beginFrame(static_cast<int>(vpWidth), static_cast<int>(vpHeight));
+
+  ImGuizmo::BeginFrame();
+  ImGuizmo::SetRect(0, 0, vpWidth, vpHeight);
+
+  // Gizmo size: 0.15 = 15% of screen (balanced for visibility and interaction)
+  ImGuizmo::SetGizmoSizeClipSpace(0.15f);
+
+  // Convert QMatrix4x4 to float arrays
+  float view[16];
+  float proj[16];
+  for (int i = 0; i < 16; ++i) {
+    view[i] = m_viewMatrix.constData()[i];
+    proj[i] = m_projectionMatrix.constData()[i];
+  }
+
+  bool manipulated = ImGuizmo::Manipulate(view, proj, m_gizmoOperation,
+                                          m_gizmoMode, m_objectMatrix);
+  if (manipulated) {
+    update(); // Trigger repaint to show geometry movement
+  }
+
+  ImGuiQt::endFrame();
+}
+
+void ViewportWidget::computeGeometryCentroid() {
+  if (!m_geometry || m_geometry->P.empty()) {
+    m_geometryCentroid = {0.0f, 0.0f, 0.0f};
+    return;
+  }
+
+  // Compute bounding box center
+  float minX = m_geometry->P[0].x, maxX = m_geometry->P[0].x;
+  float minY = m_geometry->P[0].y, maxY = m_geometry->P[0].y;
+  float minZ = m_geometry->P[0].z, maxZ = m_geometry->P[0].z;
+
+  for (const auto &p : m_geometry->P) {
+    minX = std::min(minX, p.x);
+    maxX = std::max(maxX, p.x);
+    minY = std::min(minY, p.y);
+    maxY = std::max(maxY, p.y);
+    minZ = std::min(minZ, p.z);
+    maxZ = std::max(maxZ, p.z);
+  }
+
+  m_geometryCentroid = QVector3D((minX + maxX) / 2.0f, (minY + maxY) / 2.0f,
+                                 (minZ + maxZ) / 2.0f);
 }
 
 void ViewportWidget::renderInfiniteGrid() {
@@ -192,17 +279,47 @@ void ViewportWidget::updateViewMatrix() {
 }
 
 void ViewportWidget::mousePressEvent(QMouseEvent *event) {
+  ImGuiQt::processMouseEvent(event, devicePixelRatio());
+
+  // Start gizmo drag if mouse is over gizmo
+  if (event->button() == Qt::LeftButton && ImGuizmo::IsOver()) {
+    m_gizmoDragging = true;
+    update(); // Trigger a repaint to start the gizmo manipulation
+    return;
+  }
+
+  // Block camera if gizmo is being used
+  if (ImGuizmo::IsUsing() || m_gizmoDragging)
+    return;
+
   m_lastMousePos = event->pos();
 }
 
+void ViewportWidget::mouseReleaseEvent(QMouseEvent *event) {
+  ImGuiQt::processMouseEvent(event, devicePixelRatio());
+
+  // Stop gizmo drag on release
+  if (event->button() == Qt::LeftButton) {
+    m_gizmoDragging = false;
+  }
+  update();
+}
+
 void ViewportWidget::mouseMoveEvent(QMouseEvent *event) {
+  ImGuiQt::processMouseEvent(event, devicePixelRatio());
+
+  // Block camera if gizmo is being dragged
+  if (ImGuizmo::IsUsing() || m_gizmoDragging) {
+    update();
+    return;
+  }
+
   int dx = event->pos().x() - m_lastMousePos.x();
   int dy = event->pos().y() - m_lastMousePos.y();
 
   if (event->buttons() & Qt::LeftButton) {
     if (event->modifiers() & Qt::ControlModifier) {
       // Pan camera
-      float thetaRad = qDegreesToRadians(m_orbitTheta);
       QVector3D forward = (m_cameraTarget - m_cameraPos).normalized();
       QVector3D right =
           QVector3D::crossProduct(forward, m_cameraUp).normalized();
@@ -221,7 +338,6 @@ void ViewportWidget::mouseMoveEvent(QMouseEvent *event) {
     }
   } else if (event->buttons() & Qt::MiddleButton) {
     // Standard pan
-    float thetaRad = qDegreesToRadians(m_orbitTheta);
     QVector3D forward = (m_cameraTarget - m_cameraPos).normalized();
     QVector3D right = QVector3D::crossProduct(forward, m_cameraUp).normalized();
     QVector3D localUp = QVector3D::crossProduct(right, forward).normalized();
@@ -236,10 +352,37 @@ void ViewportWidget::mouseMoveEvent(QMouseEvent *event) {
 }
 
 void ViewportWidget::wheelEvent(QWheelEvent *event) {
+  ImGuiQt::processWheelEvent(event);
   float factor = std::pow(1.001f, -event->angleDelta().y());
   m_orbitRadius *= factor;
 
   m_orbitRadius = std::clamp(m_orbitRadius, 1.0f, 500.0f);
+  update();
+}
+
+void ViewportWidget::keyPressEvent(QKeyEvent *event) {
+  ImGuiQt::processKeyEvent(event, true);
+
+  // Gizmo mode hotkeys
+  switch (event->key()) {
+  case Qt::Key_T:
+    m_gizmoOperation = ImGuizmo::TRANSLATE;
+    break;
+  case Qt::Key_R:
+    m_gizmoOperation = ImGuizmo::ROTATE;
+    break;
+  case Qt::Key_S:
+    m_gizmoOperation = ImGuizmo::SCALE;
+    break;
+  case Qt::Key_W:
+    m_gizmoMode = ImGuizmo::WORLD;
+    break;
+  case Qt::Key_L:
+    m_gizmoMode = ImGuizmo::LOCAL;
+    break;
+  default:
+    break;
+  }
   update();
 }
 
