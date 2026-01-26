@@ -35,3 +35,4 @@ qrc_*.cpp
 NOTE.md
 docs/flip_vellum_research.md
 .agent/
+imgui.ini
