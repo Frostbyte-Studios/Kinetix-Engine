@@ -11,6 +11,8 @@
 namespace kinetix {
 
 class Geometry;
+class Node;
+class TransformNode;
 
 /**
  * @brief 3D Viewport widget for rendering geometry.
@@ -27,6 +29,9 @@ public:
 
   /// Sets the geometry to render.
   void setGeometry(const Geometry *geo);
+
+  /// Sets the selected node for gizmo manipulation.
+  void setSelectedNode(Node *node);
 
   /// Resets the camera to the default view.
   void resetCamera();
@@ -72,6 +77,9 @@ private:
   // Geometry to render
   const Geometry *m_geometry = nullptr;
   QVector3D m_geometryCentroid = {0.0f, 0.0f, 0.0f};
+
+  // Node selection (for gizmo manipulation)
+  Node *m_selectedNode = nullptr;
 
   // Gizmo state
   ImGuizmo::OPERATION m_gizmoOperation = ImGuizmo::TRANSLATE;

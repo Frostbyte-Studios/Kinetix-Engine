@@ -1,4 +1,5 @@
 #include "ViewportWidget.h"
+#include "../graph/Node.h"
 #include "../kernel/Geometry.h"
 #include "ImGuiQt.h"
 #include <ImGuizmo.h>
@@ -33,6 +34,26 @@ void ViewportWidget::setGeometry(const Geometry *geo) {
     m_gizmoInitialized = true;
   }
   update();
+}
+
+void ViewportWidget::setSelectedNode(Node *node) {
+  m_selectedNode = node;
+
+  // If it's a TransformNode, initialize gizmo matrix from its parameters
+  if (auto *transformNode = dynamic_cast<TransformNode *>(node)) {
+    // Reset to identity
+    for (int i = 0; i < 16; ++i) {
+      m_objectMatrix[i] = (i % 5 == 0) ? 1.0f : 0.0f;
+    }
+
+    // Set translation from node parameters
+    m_objectMatrix[12] = transformNode->translate.x;
+    m_objectMatrix[13] = transformNode->translate.y;
+    m_objectMatrix[14] = transformNode->translate.z;
+
+    m_gizmoInitialized = true;
+    update();
+  }
 }
 
 void ViewportWidget::resetCamera() {
@@ -205,6 +226,21 @@ void ViewportWidget::renderGizmo() {
   bool manipulated = ImGuizmo::Manipulate(view, proj, m_gizmoOperation,
                                           m_gizmoMode, m_objectMatrix);
   if (manipulated) {
+    // Write the gizmo transform back to the selected TransformNode
+    if (auto *transformNode = dynamic_cast<TransformNode *>(m_selectedNode)) {
+      // Extract translation from the matrix (column-major, bottom row)
+      transformNode->translate.x = m_objectMatrix[12];
+      transformNode->translate.y = m_objectMatrix[13];
+      transformNode->translate.z = m_objectMatrix[14];
+
+      // Mark the node as dirty to trigger re-cooking
+      transformNode->markDirty();
+
+      spdlog::debug("Updated TransformNode: translate=({}, {}, {})",
+                    transformNode->translate.x, transformNode->translate.y,
+                    transformNode->translate.z);
+    }
+
     update(); // Trigger repaint to show geometry movement
   }
 
