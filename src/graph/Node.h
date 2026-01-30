@@ -309,6 +309,36 @@ protected:
   void doCook() override;
 };
 
+// --- Physics Nodes (Connects physics module to graph) ---
+
+/**
+ * @brief Rigid body dynamics simulation node.
+ * Uses Bullet Physics for realistic physics simulation.
+ */
+class RigidBodyNode : public Node {
+public:
+  RigidBodyNode();
+
+  // Physics parameters
+  float mass = 1.0f;        // Mass in kg (0 = static/kinematic)
+  float friction = 0.5f;    // Friction coefficient [0,1]
+  float restitution = 0.0f; // Bounciness [0,1]
+  bool isKinematic = false; // true = not affected by forces
+  glm::vec3 initialVelocity = {0, 0, 0};
+  glm::vec3 initialAngularVelocity = {0, 0, 0};
+
+  // Collision shape type
+  enum class ShapeType { ConvexHull, BoundingBox };
+  ShapeType shapeType = ShapeType::BoundingBox;
+
+  // Simulation control
+  int frameCount = 60;           // Number of frames to simulate
+  float timeStep = 1.0f / 60.0f; // Time step per frame
+
+protected:
+  void doCook() override;
+};
+
 // --- Hair Nodes (Connects hair module to graph) ---
 
 /**
